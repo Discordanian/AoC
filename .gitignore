@@ -1,6 +1,7 @@
-# OS & Editor
+# OS, Editor & Local Agent Rules
 .DS_Store
 .vscode/
+AGENTS.md
 
 # Advent of Code inputs & secrets
 input.txt
