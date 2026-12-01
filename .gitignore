@@ -34,6 +34,8 @@ Cargo.lock
 2025/godot/export_credentials.cfg
 2025/godot/*.tmp
 
+**/.vscode
+
 # Imported translations (automatically generated from CSV files)
 2025/godot/*.translation
 
