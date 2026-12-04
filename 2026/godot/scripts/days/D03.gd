@@ -45,7 +45,9 @@ func _count_squares(data: String, allow_rotated: bool) -> String:
 					if c1 > max_c1:
 						break
 					var dc: int = c1 - c0
-					if has_tree[(r0 + dc) * cols + (c0 - dr)] == 1 and has_tree[(r1 + dc) * cols + (c1 - dr)] == 1:
+					var p3: int = (r0 + dc) * cols + (c0 - dr)
+					var p2: int = (r1 + dc) * cols + (c1 - dr)
+					if has_tree[p3] == 1 and has_tree[p2] == 1:
 						squares += 1
 
 	return str(squares)
