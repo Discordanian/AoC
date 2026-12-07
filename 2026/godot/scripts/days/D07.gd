@@ -224,7 +224,7 @@ func _solve_linear_target(
 		row[n + 1] = float(eq_dict["ry"])
 		matrix.append(row)
 
-	# Gauss-Jordan elimination (RREF) with partial pivoting and sparse updates.
+	# Gauss-Jordan elimination
 	var pivot_row_for_col: PackedInt32Array = PackedInt32Array()
 	pivot_row_for_col.resize(n)
 	pivot_row_for_col.fill(-1)
