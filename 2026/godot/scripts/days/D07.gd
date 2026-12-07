@@ -49,9 +49,10 @@ func _link_rule(by_name: Dictionary, name: String, rule: Rule) -> void:
 	rules_for_name.append(rule)
 
 
-func _solve_all(data: String) -> Dictionary:
+func _parse_and_propagate(data: String) -> Dictionary:
 	var known: Dictionary = {}
 	var by_name: Dictionary = {}
+	var all_rules: Array[Rule] = []
 	var queue: Array[String] = []
 
 	for line: String in AOCUtil.string_to_lines(data):
@@ -69,15 +70,19 @@ func _solve_all(data: String) -> Dictionary:
 			var rule: Rule = Rule.new(
 				RuleKind.OFFSET, tokens[0], tokens[4], "", delta.x, delta.y
 			)
+			all_rules.append(rule)
 			_link_rule(by_name, rule.dst, rule)
 			_link_rule(by_name, rule.src_a, rule)
 		elif tokens.size() == 6 and tokens[2] == "between":
 			var rule: Rule = Rule.new(
 				RuleKind.BETWEEN, tokens[0], tokens[3], tokens[5]
 			)
+			all_rules.append(rule)
 			_link_rule(by_name, rule.dst, rule)
 			_link_rule(by_name, rule.src_a, rule)
 			_link_rule(by_name, rule.src_b, rule)
+		else:
+			push_warning("D07 unparsed line: " + trimmed)
 
 	var head: int = 0
 	while head < queue.size():
@@ -118,135 +123,187 @@ func _solve_all(data: String) -> Dictionary:
 					known[r.src_a] = Coord.new(2 * pd.x - pb.x, 2 * pd.y - pb.y)
 					queue.append(r.src_a)
 
-	return known
+	return {"known": known, "rules": all_rules}
+
+
+func _add_term(
+	coeffs: Dictionary,
+	known: Dictionary,
+	name: String,
+	weight: float,
+	rhs: PackedFloat64Array
+) -> void:
+	if known.has(name):
+		var p: Coord = known[name]
+		rhs[0] -= weight * float(p.x)
+		rhs[1] -= weight * float(p.y)
+	else:
+		coeffs[name] = float(coeffs.get(name, 0.0)) + weight
+
+
+func _solve_linear_target(
+	known: Dictionary,
+	all_rules: Array[Rule],
+	target: String
+) -> Coord:
+	# Convert remaining unresolved rules into linear equations over unknowns.
+	var eqs: Array[Dictionary] = []
+	var var_to_eqs: Dictionary = {}
+
+	for r: Rule in all_rules:
+		var coeffs: Dictionary = {}
+		var rhs: PackedFloat64Array = PackedFloat64Array([0.0, 0.0])
+		if r.kind == RuleKind.OFFSET:
+			rhs[0] = float(r.dx)
+			rhs[1] = float(r.dy)
+			_add_term(coeffs, known, r.dst, 1.0, rhs)
+			_add_term(coeffs, known, r.src_a, -1.0, rhs)
+		else:
+			_add_term(coeffs, known, r.dst, 2.0, rhs)
+			_add_term(coeffs, known, r.src_a, -1.0, rhs)
+			_add_term(coeffs, known, r.src_b, -1.0, rhs)
+
+		var nonzero: Dictionary = {}
+		for k_var: Variant in coeffs.keys():
+			var w: float = float(coeffs[k_var])
+			if absf(w) > 1e-12:
+				nonzero[str(k_var)] = w
+		if nonzero.is_empty():
+			continue
+
+		var eq_idx: int = eqs.size()
+		eqs.append({"coeffs": nonzero, "rx": rhs[0], "ry": rhs[1]})
+		for v_key: Variant in nonzero.keys():
+			var v_name: String = str(v_key)
+			if not var_to_eqs.has(v_name):
+				var idx_list: Array[int] = []
+				var_to_eqs[v_name] = idx_list
+			var list: Array = var_to_eqs[v_name]
+			list.append(eq_idx)
+
+	if not var_to_eqs.has(target):
+		return null
+
+	# Extract only the connected component containing `target`.
+	var comp_vars: Array[String] = [target]
+	var var_index: Dictionary = {target: 0}
+	var comp_eq_set: Set = Set.new()
+	var comp_eqs: Array[int] = []
+	var head: int = 0
+
+	while head < comp_vars.size():
+		var v: String = comp_vars[head]
+		head += 1
+		var inc: Array = var_to_eqs[v]
+		for eq_i_var: Variant in inc:
+			var eq_i: int = int(eq_i_var)
+			if comp_eq_set.contains(eq_i):
+				continue
+			comp_eq_set.add(eq_i)
+			comp_eqs.append(eq_i)
+			var eq_coeffs: Dictionary = eqs[eq_i]["coeffs"]
+			for nbr_var: Variant in eq_coeffs.keys():
+				var nbr: String = str(nbr_var)
+				if not var_index.has(nbr):
+					var_index[nbr] = comp_vars.size()
+					comp_vars.append(nbr)
+
+	var n: int = comp_vars.size()
+	var m: int = comp_eqs.size()
+	var cols: int = n + 2
+	var matrix: Array[PackedFloat64Array] = []
+	for eq_i: int in comp_eqs:
+		var row: PackedFloat64Array = PackedFloat64Array()
+		row.resize(cols)
+		var eq_dict: Dictionary = eqs[eq_i]
+		var eq_coeffs: Dictionary = eq_dict["coeffs"]
+		for v_key: Variant in eq_coeffs.keys():
+			var col_i: int = int(var_index[str(v_key)])
+			row[col_i] = float(eq_coeffs[v_key])
+		row[n] = float(eq_dict["rx"])
+		row[n + 1] = float(eq_dict["ry"])
+		matrix.append(row)
+
+	# Gauss-Jordan elimination (RREF) with partial pivoting and sparse updates.
+	var pivot_row_for_col: PackedInt32Array = PackedInt32Array()
+	pivot_row_for_col.resize(n)
+	pivot_row_for_col.fill(-1)
+
+	var pr: int = 0
+	for col: int in range(n):
+		if pr >= m:
+			break
+		var best_r: int = pr
+		var best_val: float = absf(matrix[pr][col])
+		for r_idx: int in range(pr + 1, m):
+			var v_abs: float = absf(matrix[r_idx][col])
+			if v_abs > best_val:
+				best_val = v_abs
+				best_r = r_idx
+		if best_val < 1e-9:
+			continue
+
+		if best_r != pr:
+			var tmp: PackedFloat64Array = matrix[pr]
+			matrix[pr] = matrix[best_r]
+			matrix[best_r] = tmp
+
+		var p_row: PackedFloat64Array = matrix[pr]
+		var inv_piv: float = 1.0 / p_row[col]
+		var nz_cols: PackedInt32Array = PackedInt32Array()
+		for c_idx: int in range(col, cols):
+			var scaled: float = p_row[c_idx] * inv_piv
+			if absf(scaled) > 1e-12:
+				p_row[c_idx] = scaled
+				nz_cols.append(c_idx)
+			else:
+				p_row[c_idx] = 0.0
+		matrix[pr] = p_row
+
+		for r_idx: int in range(m):
+			if r_idx == pr:
+				continue
+			var r_vec: PackedFloat64Array = matrix[r_idx]
+			var factor: float = r_vec[col]
+			if absf(factor) < 1e-12:
+				continue
+			for c_idx: int in nz_cols:
+				r_vec[c_idx] -= factor * p_row[c_idx]
+			r_vec[col] = 0.0
+			matrix[r_idx] = r_vec
+
+		pivot_row_for_col[col] = pr
+		pr += 1
+
+	var t_row_idx: int = pivot_row_for_col[0]
+	if t_row_idx == -1:
+		return null
+
+	var t_row: PackedFloat64Array = matrix[t_row_idx]
+	for c_idx: int in range(1, n):
+		if absf(t_row[c_idx]) > 1e-6:
+			return null
+
+	return Coord.new(roundi(t_row[n]), roundi(t_row[n + 1]))
+
+
+func _solve_target(data: String, target: String) -> String:
+	var parsed: Dictionary = _parse_and_propagate(data)
+	var known: Dictionary = parsed["known"]
+	var coord: Coord = null
+	if known.has(target):
+		coord = known[target]
+	else:
+		var all_rules: Array[Rule] = parsed["rules"]
+		coord = _solve_linear_target(known, all_rules, target)
+	if coord == null:
+		return ""
+	return "%d,%d" % [coord.x, coord.y]
 
 
 func part1(data: String) -> String:
-	var known: Dictionary = _solve_all(data)
-	if not known.has("SHOVEL"):
-		return ""
-	var shovel: Coord = known["SHOVEL"]
-	return "%d,%d" % [shovel.x, shovel.y]
-
-func _record_line(
-	lines: Dictionary,
-	a: int,
-	b: int,
-	c: int,
-	count: int
-) -> void:
-	var key: String = "%d,%d,%d" % [a, b, c]
-	if not lines.has(key) or int(lines[key][3]) < count:
-		lines[key] = [a, b, c, count]
-
-
-func _find_giant_x(points: Array[Coord]) -> String:
-	var seen: Set = Set.new()
-	var unique: Array[Coord] = []
-	for p: Coord in points:
-		var k: String = "%d,%d" % [p.x, p.y]
-		if not seen.contains(k):
-			seen.add(k)
-			unique.append(p)
-
-	var m: int = unique.size()
-	if m < 4:
-		return ""
-
-	var lines: Dictionary = {}
-
-	# Fast exact check for 45-degree diagonals (y - x = c1, y + x = c2).
-	var diag_pos: Counter = Counter.new()
-	var diag_neg: Counter = Counter.new()
-	for p: Coord in unique:
-		diag_pos.add(p.y - p.x)
-		diag_neg.add(p.y + p.x)
-
-	for entry: Array in diag_pos.most_common(3):
-		var d_pos: int = int(entry[0])
-		var cnt1: int = int(entry[1])
-		_record_line(lines, 1, -1, -d_pos, cnt1)
-	for entry: Array in diag_neg.most_common(3):
-		var d_neg: int = int(entry[0])
-		var cnt2: int = int(entry[1])
-		_record_line(lines, 1, 1, d_neg, cnt2)
-
-	# General collinear line scan (handles arbitrary non-45-degree X slopes).
-	@warning_ignore("integer_division")
-	var stride: int = maxi(1, m / 250)
-	var i: int = 0
-	while i < m:
-		var p1: Coord = unique[i]
-		var slope_counts: Dictionary = {}
-		for j: int in range(m):
-			if i == j:
-				continue
-			var p2: Coord = unique[j]
-			var dx: int = p2.x - p1.x
-			var dy: int = p2.y - p1.y
-			var g: int = AoCMath.gcd(dx, dy)
-			@warning_ignore("integer_division")
-			var a: int = -dy / g
-			@warning_ignore("integer_division")
-			var b: int = dx / g
-			if a < 0 or (a == 0 and b < 0):
-				a = -a
-				b = -b
-			var skey: String = "%d,%d" % [a, b]
-			slope_counts[skey] = int(slope_counts.get(skey, 0)) + 1
-
-		for skey_var: Variant in slope_counts.keys():
-			var cnt: int = int(slope_counts[skey_var]) + 1
-			if cnt >= 4:
-				var sp: PackedStringArray = str(skey_var).split(",")
-				var a: int = sp[0].to_int()
-				var b: int = sp[1].to_int()
-				var c: int = a * p1.x + b * p1.y
-				_record_line(lines, a, b, c, cnt)
-		i += stride
-
-	var ranked: Array = lines.values()
-	ranked.sort_custom(
-		func(u: Array, v: Array) -> bool: return int(u[3]) > int(v[3])
-	)
-	if ranked.size() < 2:
-		return ""
-
-	var l1: Array = ranked[0]
-	var a1: int = int(l1[0])
-	var b1: int = int(l1[1])
-	var c1: int = int(l1[2])
-
-	for idx: int in range(1, ranked.size()):
-		var l2: Array = ranked[idx]
-		var a2: int = int(l2[0])
-		var b2: int = int(l2[1])
-		var c2: int = int(l2[2])
-		var det: int = a1 * b2 - a2 * b1
-		if det == 0:
-			continue
-		var num_x: int = c1 * b2 - c2 * b1
-		var num_y: int = a1 * c2 - a2 * c1
-		var ix: int = roundi(float(num_x) / float(det))
-		var iy: int = roundi(float(num_y) / float(det))
-		if num_x % det == 0 and num_y % det == 0:
-			@warning_ignore("integer_division")
-			ix = num_x / det
-			@warning_ignore("integer_division")
-			iy = num_y / det
-		print(
-			"D07 part2: pts=%d L1=(%d,%d,%d) cnt=%d L2=(%d,%d,%d) cnt=%d -> %d,%d"
-			% [m, a1, b1, c1, int(l1[3]), a2, b2, c2, int(l2[3]), ix, iy]
-		)
-		return "%d,%d" % [ix, iy]
-
-	return ""
+	return _solve_target(data, "SHOVEL")
 
 
 func part2(data: String) -> String:
-	var known: Dictionary = _solve_all(data)
-	var points: Array[Coord] = []
-	for val: Variant in known.values():
-		var p: Coord = val
-		points.append(p)
-	return _find_giant_x(points)
+	return _solve_target(data, "X")
