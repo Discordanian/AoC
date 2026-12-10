@@ -4,6 +4,15 @@
 [ext_resource type="FontFile" uid="uid://c4ah4ls1c6cfw" path="res://assets/fonts/tt_interphases_pro_mono/TT Interphases Pro Mono Trial Var Italic.ttf" id="1_twyui"]
 [ext_resource type="FontFile" uid="uid://b2bwyam5p6qi6" path="res://assets/fonts/tt_interphases_pro_mono/TT Interphases Pro Mono Trial Italic.ttf" id="2_30lgv"]
 
+[sub_resource type="FontVariation" id="FontVariation_nolig"]
+base_font = ExtResource("1_mkxuj")
+opentype_features = {
+1667329140: 0,
+1668049255: 0,
+1684826471: 0,
+1818847073: 0
+}
+
 [sub_resource type="SystemFont" id="SystemFont_tkh5b"]
 
 [resource]
@@ -12,5 +21,5 @@ default_font_size = 24
 Button/colors/font_color = Color(1, 1, 0, 1)
 Button/fonts/font = ExtResource("1_twyui")
 CheckBox/fonts/font = ExtResource("2_30lgv")
-LineEdit/fonts/font = ExtResource("1_mkxuj")
-TextEdit/fonts/font = ExtResource("1_mkxuj")
+LineEdit/fonts/font = SubResource("FontVariation_nolig")
+TextEdit/fonts/font = SubResource("FontVariation_nolig")
