@@ -7,7 +7,7 @@ func _split_regions(data: String) -> Array[Array]:
 	var regions: Array[Array] = []
 	var current: Array[String] = []
 	for line: String in AOCUtil.string_to_lines(data):
-		var trimmed: String = line.strip_edges().replace("\u2026", "...")
+		var trimmed: String = line.strip_edges()
 		if trimmed.is_empty():
 			if not current.is_empty():
 				regions.append(current)
