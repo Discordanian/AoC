@@ -1,5 +1,5 @@
-use day_00::process_part1;
-use day_00::process_part2;
+use day_17::process_part1;
+use day_17::process_part2;
 use std::fs;
 
 fn main() {
