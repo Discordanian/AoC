@@ -93,7 +93,18 @@ pub fn process_part1(input: &str) -> i32 {
 }
 
 pub fn process_part2(input: &str) -> usize {
-    input.len()
+    let target = parse_target(input);
+    let mut count: usize = 0;
+
+    for vx in 1..=target.x_max {
+        for vy in target.y_min..=-target.y_min {
+            if simulate_shot(&target, vx, vy).is_some() {
+                count += 1;
+            }
+        }
+    }
+
+    count
 }
 
 #[cfg(test)]
@@ -127,9 +138,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn part2_example() {
         let result = process_part2(INPUT);
-        assert_eq!(result, 0);
+        assert_eq!(result, 112);
     }
 }
