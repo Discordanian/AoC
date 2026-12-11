@@ -14,9 +14,9 @@ pub fn process_sequence(map: &HashMap<(char, char), char>, sequence: Vec<char>) 
     retval
 }
 
-pub fn process_part1(input: &str) -> u32 {
+pub fn parse_input(input: &str) -> (Vec<char>, HashMap<(char, char), char>) {
     let parts = input.split("\n\n").collect::<Vec<_>>();
-    let mut sequence: Vec<char> = parts[0].chars().collect();
+    let sequence: Vec<char> = parts[0].trim().chars().collect();
     let mut map: HashMap<(char, char), char> = HashMap::new();
 
     for line in parts[1].lines() {
@@ -34,7 +34,12 @@ pub fn process_part1(input: &str) -> u32 {
     }
 
     assert!(map.len() > 6);
-    //
+    (sequence, map)
+}
+
+pub fn process_part1(input: &str) -> u32 {
+    let (mut sequence, map) = parse_input(input);
+
     for _ in 0..10 {
         sequence = process_sequence(&map, sequence);
         // dbg!(&sequence);
@@ -42,7 +47,7 @@ pub fn process_part1(input: &str) -> u32 {
 
     let minmax = minmax_sequence(&sequence);
 
-    dbg!(minmax);
+    // dbg!(minmax);
 
     (minmax.1 - minmax.0) as u32
 }
@@ -63,8 +68,50 @@ pub fn minmax_sequence(sequence: &Vec<char>) -> (usize, usize) {
     (seq_min, seq_max)
 }
 
+pub fn process_pairs(
+    map: &HashMap<(char, char), char>,
+    pair_counts: HashMap<(char, char), u64>,
+    char_counts: &mut HashMap<char, u64>,
+) -> HashMap<(char, char), u64> {
+    let mut retval: HashMap<(char, char), u64> = HashMap::new();
+
+    for ((a, b), count) in pair_counts {
+        if let Some(&inserted) = map.get(&(a, b)) {
+            *char_counts.entry(inserted).or_default() += count;
+            *retval.entry((a, inserted)).or_default() += count;
+            *retval.entry((inserted, b)).or_default() += count;
+        } else {
+            *retval.entry((a, b)).or_default() += count;
+        }
+    }
+
+    retval
+}
+
 pub fn process_part2(input: &str) -> u64 {
-    input.len() as u64
+    let (sequence, map) = parse_input(input);
+    assert!(!sequence.is_empty());
+
+    let mut char_counts: HashMap<char, u64> = HashMap::new();
+    for c in sequence.iter() {
+        *char_counts.entry(*c).or_default() += 1;
+    }
+
+    let mut pair_counts: HashMap<(char, char), u64> = HashMap::new();
+    for i in 1..sequence.len() {
+        *pair_counts
+            .entry((sequence[i - 1], sequence[i]))
+            .or_default() += 1;
+    }
+
+    for _ in 0..40 {
+        pair_counts = process_pairs(&map, pair_counts, &mut char_counts);
+    }
+
+    let seq_max = *char_counts.values().max().expect("Max count exists");
+    let seq_min = *char_counts.values().min().expect("Min count exists");
+
+    seq_max - seq_min
 }
 
 #[cfg(test)]
@@ -99,6 +146,6 @@ CN -> C";
     #[test]
     fn part2_example() {
         let result = process_part2(INPUT);
-        assert_eq!(result, 2188189693529);
+        assert_eq!(result, 2_188_189_693_529);
     }
 }
