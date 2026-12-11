@@ -3,7 +3,6 @@ class_name D11 extends RefCounted
 enum OpKind { ADD, SUB_FROM }
 enum CondKind { ALWAYS, LT, GT }
 
-
 class Inst extends RefCounted:
 	var op: OpKind
 	var x: int
@@ -149,8 +148,10 @@ func part2(data: String) -> String:
 	var max_abs: int = 2026
 	for inst: Inst in prog:
 		max_abs = maxi(max_abs, maxi(abs(inst.x), abs(inst.y)))
-	var bound: int = maxi(1000000000000, (max_abs + 1) * (prog.size() + 2) * 4)
-	bound = mini(bound, 10000000000000000)
+	var min_bound: int = 1_000_000_000_000
+	var max_bound: int = 10_000_000_000_000_000
+	var bound: int = maxi(min_bound, (max_abs + 1) * (prog.size() + 2) * 4)
+	bound = mini(bound, max_bound)
 
 	var pieces: Array[WeightedRange] = [
 		WeightedRange.new(BigRange.new(-bound, bound), 1)

@@ -70,4 +70,4 @@ func part1(data: String) -> String:
 
 
 func part2(data: String) -> String:
-	return _password(data, 100000000000000)
+	return _password(data, 100_000_000_000_000)

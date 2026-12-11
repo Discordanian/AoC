@@ -1,6 +1,6 @@
 class_name D10 extends RefCounted
 
-const INF: int = 1000000000000
+const INF: int = 1_000_000_000_000
 
 
 func _split_regions(data: String) -> Array[Array]:
