@@ -176,8 +176,30 @@ pub fn process_part1(input: &str) -> u32 {
     solve_burrow(start)
 }
 
+pub fn unfold_burrow(folded: State<2>) -> State<4> {
+    const INSERT_ROW1: [u8; 4] = [4, 3, 2, 1]; // D, C, B, A
+    const INSERT_ROW2: [u8; 4] = [4, 2, 1, 3]; // D, B, A, C
+
+    let mut rooms: [[u8; 4]; 4] = [[0; 4]; 4];
+    for col in 0..4 {
+        rooms[col] = [
+            folded.rooms[col][0],
+            INSERT_ROW1[col],
+            INSERT_ROW2[col],
+            folded.rooms[col][1],
+        ];
+    }
+
+    State {
+        hallway: [0; 11],
+        rooms,
+    }
+}
+
 pub fn process_part2(input: &str) -> u32 {
-    input.len() as u32
+    let folded = parse_burrow::<2>(input);
+    let start = unfold_burrow(folded);
+    solve_burrow(start)
 }
 
 #[cfg(test)]
@@ -197,9 +219,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn part2_example() {
         let result = process_part2(INPUT);
-        assert_eq!(result, 0);
+        assert_eq!(result, 44_169);
     }
 }
