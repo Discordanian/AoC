@@ -8,6 +8,9 @@ Circled back to this one to keep my practice up.  Opted for `Rust` for this even
 Watching some vids in this space and it 
 seems that you get to build your own computer.
 
+## 2021
+Using `Rust` for these solves
+
 ## 2022
 I did Advent of code for this year in a number of different programming languages.
 - Rust
